@@ -684,7 +684,7 @@
             }
         };
     </script>
-    <!-- ▼▼ 지난 주 자동 정리: 원본의 </body> 바로 위에 전체를 붙여넣으세요 ▼▼ -->
+   <!-- ▼▼ 지난 주 자동 정리: 원본의 </body> 바로 위에 전체를 붙여넣으세요 ▼▼ -->
 <script type="module">
     const WEEK_START = 0; // 한 주의 시작: 0=일요일, 1=월요일
 
@@ -702,8 +702,9 @@
 
     // '지난 기록' 버튼과 안내 문구
     const btn = document.createElement("button");
-    btn.style.cssText = "padding:6px 10px;border:none;border-radius:6px;background:#fff;font-size:0.85rem;font-weight:700;cursor:pointer;margin-left:auto;margin-right:6px";
-    document.getElementById("filter-status").before(btn);
+    btn.style.cssText = "width:100%;padding:10px;margin-bottom:12px;border:none;border-radius:8px;background:#fff;font-size:0.9rem;font-weight:700;cursor:pointer";
+    document.querySelector(".tab-menu").after(btn);
+    offList.style.cssText = "display:flex;flex-direction:column";
 
     const empty = document.createElement("div");
     empty.style.cssText = "text-align:center;padding:30px;background:#fff;border-radius:12px;color:#64748b";
@@ -716,11 +717,12 @@
     };
 
     function applyFilter() {
-        btn.textContent = showPast ? "↩ 현재 일정" : "🗂️ 지난 기록";
+        btn.textContent = showPast ? "↩ 현재 일정으로 돌아가기" : "🗂️ 지난 내역 보기";
 
         const cards = [...list.querySelectorAll(".card")];
         let shown = 0;
-        cards.forEach(card => {
+        cards.forEach((card, i) => {
+            card.style.order = showPast ? -i : i;
             const visible = isPast(card.querySelector(".card-date").textContent) === showPast;
             card.style.display = visible ? "" : "none";
             if (visible) shown++;
@@ -733,7 +735,8 @@
 
         const groups = [...offList.querySelectorAll(".off-group")];
         let offCount = 0;
-        groups.forEach(group => {
+        groups.forEach((group, i) => {
+            group.style.order = showPast ? -i : i;
             const visible = isPast(group.querySelector(".off-date").textContent) === showPast;
             group.style.display = visible ? "" : "none";
             if (visible) offCount += group.querySelectorAll(".off-item").length;
@@ -741,23 +744,29 @@
         if (groups.length) document.getElementById("off-count").textContent = `${offCount}명`;
     }
 
-    btn.onclick = () => { showPast = !showPast; applyFilter(); };
+    btn.onclick = () => {
+        showPast = !showPast;
+        applyFilter();
+        if (window.calendarInstance) applyCalendar(window.calendarInstance);
+    };
 
     // 목록이 새로 그려질 때마다 다시 적용
     const observer = new MutationObserver(applyFilter);
     observer.observe(list, { childList: true });
     observer.observe(offList, { childList: true });
 
-    // 캘린더: 이번 주부터 5주만 표시
+    // 캘린더: 현재는 이번 주부터, 지난 내역은 이번 주 이전만 5주씩 표시
     function applyCalendar(cal) {
         cal.setOption("firstDay", WEEK_START);
         cal.setOption("views", { rolling: { type: "dayGrid", duration: { weeks: 5 } } });
-        cal.setOption("validRange", { start: currentWeek });
+        cal.setOption("validRange", showPast ? { end: currentWeek } : { start: currentWeek });
         cal.setOption("headerToolbar", { left: "prev,next today", center: "title", right: "" });
         cal.setOption("buttonText", { today: "오늘" });
         cal.setOption("dayCellContent", a =>
             a.date.getDate() === 1 ? `${a.date.getMonth() + 1}/1` : String(a.date.getDate()));
-        cal.changeView("rolling", currentWeek);
+        const first = new Date(currentWeek + "T00:00:00");
+        if (showPast) first.setDate(first.getDate() - 35); // 직전 5주부터, ‹ 버튼으로 더 과거
+        cal.changeView("rolling", first);
     }
 
     const originalInit = window.initCalendar;
