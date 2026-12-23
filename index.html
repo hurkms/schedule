@@ -684,7 +684,7 @@
             }
         };
     </script>
-   <!-- ▼▼ 지난 주 자동 정리: 원본의 </body> 바로 위에 전체를 붙여넣으세요 ▼▼ -->
+ <!-- ▼▼ 지난 주 자동 정리: 원본의 </body> 바로 위에 전체를 붙여넣으세요 ▼▼ -->
 <script type="module">
     const WEEK_START = 0; // 한 주의 시작: 0=일요일, 1=월요일
 
@@ -747,7 +747,7 @@
     btn.onclick = () => {
         showPast = !showPast;
         applyFilter();
-        if (window.calendarInstance) applyCalendar(window.calendarInstance);
+        rebuildCalendar();
     };
 
     // 목록이 새로 그려질 때마다 다시 적용
@@ -756,32 +756,46 @@
     observer.observe(offList, { childList: true });
 
     // 캘린더: 현재는 이번 주부터, 지난 내역은 이번 주 이전만 5주씩 표시
-    function applyCalendar(cal) {
-        cal.setOption("firstDay", WEEK_START);
-        cal.setOption("views", { rolling: { type: "dayGrid", duration: { weeks: 5 } } });
-        cal.setOption("validRange", showPast ? { end: currentWeek } : { start: currentWeek });
-        cal.setOption("headerToolbar", { left: "prev,next today", center: "title", right: "" });
-        cal.setOption("buttonText", { today: "오늘" });
-        cal.setOption("dayCellContent", a =>
-            a.date.getDate() === 1 ? `${a.date.getMonth() + 1}/1` : String(a.date.getDate()));
+    // 보기 형식은 캘린더를 만들 때만 등록되므로, 생성 시점에 설정을 넣습니다.
+    function calendarOptions() {
         const first = new Date(currentWeek + "T00:00:00");
         if (showPast) first.setDate(first.getDate() - 35); // 직전 5주부터, ‹ 버튼으로 더 과거
-        cal.changeView("rolling", first);
+        return {
+            initialView: "rolling",
+            views: { rolling: { type: "dayGrid", duration: { weeks: 5 } } },
+            initialDate: first,
+            firstDay: WEEK_START,
+            validRange: showPast ? { end: currentWeek } : { start: currentWeek },
+            headerToolbar: { left: "prev,next today", center: "title", right: "" },
+            buttonText: { today: "오늘" },
+            dayCellContent: a => a.date.getDate() === 1 ? `${a.date.getMonth() + 1}/1` : String(a.date.getDate())
+        };
     }
 
     const originalInit = window.initCalendar;
     window.initCalendar = () => {
-        originalInit();
-        applyCalendar(window.calendarInstance);
+        const Base = FullCalendar.Calendar;
+        FullCalendar.Calendar = class extends Base {
+            constructor(el, options) { super(el, { ...options, ...calendarOptions() }); }
+        };
+        try { originalInit(); } finally { FullCalendar.Calendar = Base; }
     };
-    if (window.calendarInstance) applyCalendar(window.calendarInstance);
+
+    // 캘린더를 새로 만들어 현재/지난 내역 설정을 반영
+    function rebuildCalendar() {
+        if (window.calendarInstance) {
+            window.calendarInstance.destroy();
+            window.calendarInstance = null;
+        }
+        if (document.getElementById("calendar-view").classList.contains("active")) window.initCalendar();
+    }
 
     // 화면을 켜 둔 채 주가 바뀌어도 자동 반영
     setInterval(() => {
         if (weekStart() === currentWeek) return;
         currentWeek = weekStart();
         applyFilter();
-        if (window.calendarInstance) applyCalendar(window.calendarInstance);
+        rebuildCalendar();
     }, 60000);
 
     applyFilter();
